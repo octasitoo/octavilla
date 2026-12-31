@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Piezas propias de «Octavilla»: color liso, sombra lateral (currentColor) y borde. Siluetas comunes (s-*). -->
+<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <path id="f-p" d="M9.600 35C9.200 29.200 16.600 28 17.300 20.500H22.700C23.400 28 30.800 29.200 30.400 35Z"/>
+    <path id="f-h" d="M14.300 12.500A5.700 5.700 0 1 0 25.700 12.500A5.700 5.700 0 1 0 14.300 12.500Z"/>
+    <path id="f-c" d="M16.300 17.200H23.700L26.200 19.700C26.700 20.300 26.400 21.300 25.500 21.300H14.500C13.600 21.300 13.300 20.300 13.800 19.700Z"/>
+    <path id="f-r" d="M13.700 15H26.300L28 31H12Z"/>
+    <path id="f-t" d="M10.400 8.300C10.300 7.700 10.700 7.300 11.200 7.200L14.200 6.700V9.700H17.700V6.500H22.300V9.700H25.800V6.700L28.800 7.200C29.300 7.300 29.700 7.700 29.600 8.300L28.700 14.300C28.500 15.600 27.700 16.200 26.500 16.200H13.500C12.300 16.200 11.500 15.600 11.300 14.300Z"/>
+    <path id="f-n" d="M12.800 31C13 27.800 14.700 26 16.400 24.100C17.700 22.600 18.100 21.200 17.900 19.800C16.500 21 14.800 21.500 13.400 22.700C12.100 23.900 11 25 9.500 24.600C7.300 24 6.400 21.700 7.200 20C8.400 17.500 10.100 15.800 10.900 13.400C11.500 11.300 12.700 9.700 14.500 8.700L14.700 6C14.800 5.100 15.600 4.900 16.200 5.500L18.500 7.700C26.300 8 30.600 14 30.200 21.500C30 25.300 29.200 28.200 28 31Z"/>
+    <path id="f-b" d="M20 8.400C14.700 12 11.700 16.400 11.700 21.400C11.700 25.500 13.700 28.900 16.500 31H23.500C26.300 28.900 28.300 25.500 28.300 21.400C28.300 18.400 27.300 15.700 25.600 13.200L21.700 20.400L19.200 19.100L23 10.900C22.100 9.900 21.100 9.100 20 8.400Z"/>
+    <path id="f-q" d="M6.900 13.500L12.300 31H27.700L33.100 13.500L26.500 20.300L26.200 10L21.900 19.300L20 9L18.100 19.300L13.800 10L13.500 20.300Z"/>
+    <path id="f-k" fill-rule="evenodd" clip-rule="evenodd" d="M20 14.500C22.500 11.300 26.200 10.500 29.300 11.600C33 12.900 34.600 16.600 33.300 20.200C32.200 23.500 29.300 26.500 28.300 31H11.700C10.700 26.500 7.800 23.500 6.700 20.200C5.400 16.600 7 12.900 10.700 11.600C13.800 10.500 17.500 11.300 20 14.500ZM22.600 19.300V24.800H25.300C26.100 23.300 27.400 22 28.200 20.300C29 18.500 28.700 16.900 27.200 16.300C25.600 15.700 23.700 17 22.600 19.300ZM17.400 19.300V24.800H14.700C13.900 23.300 12.600 22 11.800 20.300C11 18.500 11.300 16.900 12.800 16.300C14.400 15.700 16.300 17 17.400 19.300Z"/>
+    <clipPath id="k-p"><use href="#f-p"/></clipPath><clipPath id="k-h"><use href="#f-h"/></clipPath><clipPath id="k-c"><use href="#f-c"/></clipPath><clipPath id="k-r"><use href="#f-r"/></clipPath><clipPath id="k-t"><use href="#f-t"/></clipPath><clipPath id="k-n"><use href="#f-n"/></clipPath><clipPath id="k-b"><use href="#f-b"/></clipPath><clipPath id="k-q"><use href="#f-q"/></clipPath><clipPath id="k-k"><use href="#f-k"/></clipPath>
+    <g id="base">
+      <path d="M8.500 35V33.200C8.500 30.900 9.900 29.500 12.200 29.500H27.800C30.100 29.500 31.500 30.900 31.500 33.200V35Z"/>
+      <path d="M11.200 31.600C11.500 31.200 12 31.100 12.600 31.100H24" fill="none" stroke="#fff" stroke-width=".8" opacity=".3"/>
+    </g>
+    <g id="s-p">
+      <use href="#f-p" stroke="none"/><path clip-path="url(#k-p)" fill="currentColor" stroke="none" d="M16 20H24L32 35.500H28.300C27.500 29.500 19 28.500 16 21.500Z"/><use href="#f-p" fill="none"/>
+      <use href="#f-h" stroke="none"/><path clip-path="url(#k-h)" fill="currentColor" stroke="none" d="M22.300 6C25 10 24.700 15.500 20.500 19H28V6Z"/><use href="#f-h" fill="none"/>
+      <use href="#f-c" stroke="none"/><path clip-path="url(#k-c)" fill="currentColor" stroke="none" d="M23 17L24 22H28V17Z"/><use href="#f-c" fill="none"/>
+    </g>
+    <g id="s-r">
+      <use href="#f-r" stroke="none"/><path clip-path="url(#k-r)" fill="currentColor" stroke="none" d="M12 15H28L30 31H24.700C24.500 24 21.500 19.500 12 18.600Z"/><use href="#f-r" fill="none"/>
+      <use href="#f-t" stroke="none"/><path clip-path="url(#k-t)" fill="currentColor" stroke="none" d="M27.300 6C27.400 10.500 26.900 14 25.500 17H31V6Z"/><use href="#f-t" fill="none"/>
+      <use href="#base"/>
+    </g>
+    <g id="s-n">
+      <use href="#f-n" stroke="none"/><path clip-path="url(#k-n)" fill="currentColor" stroke="none" d="M20.500 7C28 13 28.200 22.500 22.500 31H32V7Z"/><path clip-path="url(#k-n)" fill="currentColor" stroke="none" d="M17.900 19.800C19.200 18.600 19.900 17.300 19.700 15.700C20.900 18.500 20.200 21.500 17.400 24L16 24.300Z"/><use href="#f-n" fill="none"/>
+      <path d="M13.600 13.800C14 12.500 15.400 11.900 16.800 12.500C16.500 13.900 15 14.600 13.600 13.800Z" style="fill:var(--e)" stroke="none"/>
+      <use href="#base"/>
+    </g>
+    <g id="s-b">
+      <use href="#f-b" stroke="none"/><path clip-path="url(#k-b)" fill="currentColor" stroke="none" d="M25.200 12C26.700 20 25 26.500 20 31H30V12Z"/><use href="#f-b" fill="none"/>
+      <circle cx="20" cy="6.500" r="2.500"/><use href="#base"/>
+    </g>
+    <g id="s-q">
+      <use href="#f-q" stroke="none"/><path clip-path="url(#k-q)" fill="currentColor" stroke="none" d="M34 12L28.500 31H21C26 27.500 29 21.500 34 12Z"/><use href="#f-q" fill="none"/>
+      <circle cx="6.700" cy="12.400" r="2.300"/><circle cx="13.600" cy="8.700" r="2.300"/><circle cx="20" cy="7.200" r="2.300"/><circle cx="26.400" cy="8.700" r="2.300"/><circle cx="33.300" cy="12.400" r="2.300"/>
+      <use href="#base"/>
+    </g>
+    <g id="s-k">
+      <path d="M18.300 3.300h3.400v2.200h2.500v3.200h-2.500V15h-3.400V8.700h-2.500V5.500h2.500z"/>
+      <use href="#f-k" stroke="none"/><path clip-path="url(#k-k)" fill="currentColor" stroke="none" d="M31.700 11C32.200 19 28 25.500 23 31H35.500V11Z"/><use href="#f-k" fill="none"/>
+      <use href="#base"/>
+    </g>
+  </defs>
+  <g id="wk" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-k"/></g>
+  <g id="wq" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-q"/></g>
+  <g id="wr" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-r"/></g>
+  <g id="wb" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-b"/></g>
+  <g id="wn" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-n"/></g>
+  <g id="wp" fill="#f9f9f7" stroke="#4a4743" color="#d3d1cc" style="--e:#4a4743" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-p"/></g>
+  <g id="bk" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-k"/></g>
+  <g id="bq" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-q"/></g>
+  <g id="br" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-r"/></g>
+  <g id="bb" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-b"/></g>
+  <g id="bn" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-n"/></g>
+  <g id="bp" fill="#5a5653" stroke="#262422" color="#454240" style="--e:#1c1a19" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"><use href="#s-p"/></g>
+</svg>
