@@ -7,7 +7,7 @@
 Entrenador de ajedrez en español para el móvil y el ordenador.
 Analiza tus partidas, encuentra lo que más te cuesta y lo convierte en entrenamiento.
 
-### [Abrir la app](https://octasitoo.github.io/octavilla/)
+### [Abrir la app](https://octasitoo.github.io/octavilla/) · [Guía de uso](GUIA.md)
 
 <img src="capturas/hoy.jpg" width="200" alt="Entrenamiento del día"> <img src="capturas/informe.jpg" width="200" alt="Informe de tus partidas"> <img src="capturas/aperturas.jpg" width="200" alt="Estudio de una apertura"> <img src="capturas/analisis.jpg" width="200" alt="Análisis de una partida">
 
@@ -20,6 +20,8 @@ Analiza tus partidas, encuentra lo que más te cuesta y lo convierte en entrenam
 3. Ábrela desde su icono. Después de la primera vez, también funciona sin conexión.
 
 En el ordenador, Chrome y Edge muestran un icono de instalar en la barra de direcciones.
+
+**¿Por dónde empezar?** La [guía de uso](GUIA.md) explica qué hacer el primer día, cada día y cada semana.
 
 **Las actualizaciones llegan solas:** al abrir la app con conexión se descarga la versión nueva y se aplica sin perder tu progreso.
 

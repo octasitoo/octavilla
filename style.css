@@ -207,7 +207,7 @@ ol.points :is(p, button)::before { content: counter(p) '. '; font-weight: 650; c
 .track { position: relative; height: 28px; --c: var(--soft); } .track.better { --c: var(--ok); } .track.worse { --c: var(--bad); } .track::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--soft); opacity: .6; }
 .band { position: absolute; top: 11px; height: 6px; border-radius: 3px; background: var(--c); opacity: .28; } .pt { position: absolute; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--c); } .track.weak .pt { background: var(--bg); border: 3px solid var(--c); }
 .curve { display: block; } .curve polyline { fill: none; stroke: var(--soft); stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .curve line { stroke: var(--line); vector-effect: non-scaling-stroke; } .curve.win polyline { stroke: var(--acc); } .curve.loss polyline { stroke: #b9554a; }
-.item .curve { width: 60px; height: 34px; flex: none; }
+.item .curve { width: 60px; height: 26px; } .aside { flex: none; display: grid; justify-items: end; gap: 2px; } .lines > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mosaic { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); margin-bottom: 10px; } .mosaic button { padding: 6px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: none; } .mosaic .curve { width: 100%; height: 44px; } .mosaic button:active { background: var(--tint); }
 .trend { display: block; width: 100%; height: 96px; margin: 12px 0; overflow: visible; } .trend polyline { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; } .trend .me { stroke: var(--acc); } .trend .foe { stroke: var(--soft); stroke-dasharray: 2 5; }
 main .key { padding: 0; } .k-line { background: var(--acc); } .k-grey { background: var(--soft); } .k-loss { background: #b9554a; } .k-bad { background: #d4493c; }
@@ -215,5 +215,5 @@ main .key { padding: 0; } .k-line { background: var(--acc); } .k-grey { backgrou
 .minis button > b { display: block; margin-top: 6px; color: var(--ink); font-weight: 600; font-size: .9375rem; line-height: 1.25; }
 @media (hover: hover) { .work button:hover, .versus button:hover, .mosaic button:hover { background: var(--tint); } }
 @media (min-width: 600px) { .mosaic { grid-template-columns: repeat(8, minmax(0, 1fr)); } .axis { margin-left: calc(40% + 12px); } .versus button { grid-template-columns: 40% 1fr; } }
-@media (max-width: 359px) { .list .item .curve { display: none; } .lead { font-size: 1.2rem; } }
-@media (max-width: 400px) { .item .curve { width: 44px; } }
+@media (max-width: 359px) { .lead { font-size: 1.2rem; } }
+.guidelink { display: inline-block; padding: 10px 0; color: var(--acc); font-weight: 600; }
