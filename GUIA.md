@@ -87,7 +87,7 @@ La app mide cuánto bajan tus opciones de ganar con cada jugada:
 | Error | Hasta 20 |
 | Error grave | Más de 20 |
 
-Se convierten en ejercicios los errores claros: mates cortos, material que podías ganar y material que perdiste. Las mejoras de posición sutiles no salen como ejercicio, pero las ves en el analizador y en tu informe. Tampoco cuentan las jugadas hechas con muy poco tiempo ni las posiciones ya perdidas.
+Se convierten en ejercicios los errores en los que había algo importante: un mate corto, material que podías ganar o una amenaza que tenías que parar. Las jugadas finas, que solo mejoran la posición, se guardan y empiezan a salir cuando tu nivel de problemas llega a 1900. Mientras tanto las ves en el analizador y en tu informe. Tampoco cuentan las jugadas hechas con muy poco tiempo ni las posiciones ya perdidas.
 
 ## Guarda una copia
 
