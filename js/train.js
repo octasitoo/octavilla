@@ -374,9 +374,11 @@ function runPuzzle(card, t, { scored, save, guide } = {}) {
   });
 }
 
+// Continuación de Stockfish escrita con jugadas normales
+function follow(fen, pv) { const g = new Chess(fen), out = []; for (const u of pv) { try { out.push(g.move(mv(u)).san); } catch { break; } } return out; }
 function runError(card, t, save) {
   return new Promise(finish => {
-    let failed = false, over = false, tries = 0, slip = null;
+    let failed = false, over = false, tries = 0, slip = null, mine = null; // mine: tu jugada, si es buena sin ser la mejor
     const prev = card.prev, base = { side: card.color, can: true, last: prev && [prev.from, prev.to] };
     const ask = card.mateIn ? `Hay mate en ${card.mateIn}` : { gana: 'Puedes ganar material', cuelga: 'Evita perder material', recibe: 'Evita el mate' }[card.kind] || 'Encuentra la mejor jugada';
     const room = ['cuelga', 'recibe'].includes(card.kind) ? Math.min(10, card.drop / 2) : 5; // al defenderse valen todas las jugadas que evitan el problema
@@ -389,8 +391,8 @@ function runError(card, t, save) {
     };
     const solved = async (msg, path = []) => {
       over = true; save(!failed);
-      const body = head + msg, tail = `<p class="small soft">${KINDS[card.kind]}. Tu probabilidad de ganar bajó del ${Math.round(card.win)} % al ${Math.round(card.win - card.drop)} %.</p>`;
-      await study({ fen: card.fen, side: card.color, lines: [{ label: 'Mejor:', sans: card.bestLine }, { label: 'En la partida:', sans: [card.playedSan, ...card.refut], wrong: true }, ...(slip ? [{ label: 'Tu intento:', sans: slip, wrong: true }] : [])], path, body, tail, t, auto: !path.length }); if (t === token) finish(!failed);
+      const body = head + msg, tail = `<p class="small soft">En la partida jugaste ${es(card.playedSan)} (${KINDS[card.kind].toLowerCase()}) y tu probabilidad de ganar bajó del ${Math.round(card.win)} % al ${Math.round(card.win - card.drop)} %.</p>`;
+      await study({ fen: card.fen, side: card.color, lines: [...(mine ? [{ label: 'Tu jugada:', sans: mine }] : []), { label: 'Mejor:', sans: card.bestLine }, { label: 'En la partida:', sans: [card.playedSan, ...card.refut], wrong: true }, ...(slip ? [{ label: 'Tu intento:', sans: slip, wrong: true }] : [])], path, body, tail, t, auto: !path.length }); if (t === token) finish(!failed);
     };
     newBoard(async m => {
       if (over) return;
@@ -398,13 +400,13 @@ function runError(card, t, save) {
       let good = m.lan === card.best, same = m.lan === card.played;
       if (!good && !same) {
         panel.innerHTML = head + '<p class="soft">Comprobando tu jugada…</p>';
-        try { good = card.win - (100 - winPct(await search(m.after, 300000, true))) <= room; }
+        try { const s = await search(m.after, 300000, true); good = card.win - (100 - winPct(s)) <= room; if (good) mine = [m.san, ...follow(m.after, s.pv.slice(0, 4))]; }
         catch { good = false; }
         if (t !== token) return;
       }
       if (good) {
         board.mark(m.to, 'good');
-        return solved(`<div class="fb ok"><p><b>${m.lan === card.best ? '¡Correcto!' : 'También es buena'}</b> ${es(m.san)}</p></div>`, [m.san]);
+        return solved(`<div class="fb ok"><p><b>¡Correcto!</b> ${es(m.san)}${m.lan === card.best ? '' : ` es una buena solución. Stockfish prefiere ${es(card.bestLine[0])} por poco.`}</p></div>`, [m.san]);
       }
       failed = true; tries++;
       board.mark(m.to, 'wrong');
