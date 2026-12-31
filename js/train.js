@@ -380,7 +380,7 @@ function runError(card, t, save) {
   return new Promise(finish => {
     let failed = false, over = false, tries = 0, slip = null, mine = null; // mine: tu jugada, si es buena sin ser la mejor
     const prev = card.prev, base = { side: card.color, can: true, last: prev && [prev.from, prev.to] };
-    const ask = card.mateIn ? `Hay mate en ${card.mateIn}` : { gana: 'Puedes ganar material', cuelga: 'Evita perder material', recibe: 'Evita el mate' }[card.kind] || 'Encuentra la mejor jugada';
+    const ask = card.mateIn ? `Hay mate en ${card.mateIn}` : { gana: 'Puedes ganar material', cuelga: 'Evita perder material', recibe: 'Evita el mate' }[card.kind] || 'Jugada fina: mejora tu posición';
     const room = ['cuelga', 'recibe'].includes(card.kind) ? Math.min(10, card.drop / 2) : 5; // al defenderse valen todas las jugadas que evitan el problema
     const head = `<h1 class="turn">${king(card.color)}${ask}</h1><p class="soft small">Partida contra ${esc(card.vs)}, jugada ${Math.floor(card.ply / 2) + 1}.</p>${prev ? rivalLine(prev) : ''}`;
     const show = (msg = '') => {

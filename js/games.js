@@ -111,18 +111,26 @@ function gain(fen, sans, color) {
     return b - mine + (back ? VAL[x.promotion || x.piece] : 0);
   }));
 }
-// ¿Sirve un error como ejercicio? Solo si lo que hay que ver es concreto y está cerca: un mate corto, material que se gana o material que se pierde.
-// Las mejoras de posición se quedan en el informe y en el analizador
-export const CLEAR = 1; // súbelo si cambia el criterio
+// ¿Amenazaba ya el rival con esa jugada antes de la tuya? Se mira pasando el turno
+function threatened(fen, san) {
+  try {
+    if (new Chess(fen).inCheck()) return true;
+    const p = fen.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-';
+    new Chess(p.join(' ')).move(san); return true;
+  } catch { return false; }
+}
+// ¿Sirve un error como ejercicio? Solo si la solución cambia de verdad la partida: un mate corto, ganar material o parar una amenaza real.
+// Si bastaba con no equivocarse, o la mejora es de posición, es una jugada fina: se guarda para cuando suba el nivel
+export const CLEAR = 2; // súbelo si cambia el criterio
+export const FINE = 1900; // nivel de problemas desde el que se proponen las jugadas finas
 export function isClear(e, game) {
-  const near = v => typeof v === 'string' && Math.abs(parseInt(v.slice(1))) <= 3, after = e.win - e.drop;
-  if (e.mateIn) { if (e.mateIn <= 3) return true; }
-  else if (e.kind === 'recibe') { if (near(game?.ev?.[e.ply + 1]) || e.refut.some(s => s.includes('#'))) return true; }
-  if (e.kind === 'posicion') return false;
-  if (e.kind !== 'gana' && gain(e.fen, [e.playedSan, ...e.refut], game?.color || e.color) <= -2) return true;
-  if (after >= 75) return false; // sigue ganando de sobra: no es un fallo que haga falta practicar
-  const all = gain(e.fen, e.bestLine, game?.color || e.color), soon = gain(e.fen, e.bestLine.slice(0, 3), game?.color || e.color);
-  return all >= 2 && (soon >= 2 || /[x+=]/.test(e.bestLine[0])); // se gana en dos jugadas o empieza con captura, jaque o coronación
+  const me = game?.color || e.color, near = v => typeof v === 'string' && Math.abs(parseInt(v.slice(1))) <= 3;
+  if (e.mateIn && e.mateIn <= 3) return true;
+  if (e.drop < 20 || e.kind === 'posicion') return false;
+  const all = gain(e.fen, e.bestLine, me), soon = gain(e.fen, e.bestLine.slice(0, 3), me);
+  if (e.win - e.drop < 75 && all >= 2 && (soon >= 2 || /[x+=]/.test(e.bestLine[0]))) return true; // se gana en dos jugadas o empieza con captura, jaque o coronación
+  const hurt = (e.kind === 'recibe' && near(game?.ev?.[e.ply + 1])) || e.refut.some(s => s.includes('#')) || gain(e.fen, [e.playedSan, ...e.refut], me) <= -2;
+  return hurt && !!e.refut[0] && threatened(e.fen, e.refut[0]);
 }
 export function phase(fen, ply) {
   const n = (fen.split(' ')[0].match(/[nbrq]/gi) || []).length;
@@ -204,10 +212,10 @@ export function review(game, pos, inBook) {
   return { moves, sides };
 }
 
-// Convierte en tarjetas de ejercicio los errores claros (sin contar los de apuro de tiempo)
+// Convierte los errores en tarjetas de ejercicio (sin contar los de apuro de tiempo). clear: false son las jugadas finas
 export function errorCards(game, existing) {
-  return (game.errors || []).filter(e => !e.hurry && isClear(e, game)).map(e => ({
-    id: 'e:' + epd(e.fen), type: 'error', clear: true, cv: CLEAR, box: 0, due: 0, seen: 0, game: game.id, vs: game.color === 'w' ? game.black : game.white,
+  return (game.errors || []).filter(e => !e.hurry).map(e => ({
+    id: 'e:' + epd(e.fen), type: 'error', clear: isClear(e, game), cv: CLEAR, box: 0, due: 0, seen: 0, game: game.id, vs: game.color === 'w' ? game.black : game.white,
     color: game.color, date: game.end, tclass: game.tclass, ...e,
   })).filter(c => !existing.has(c.id));
 }

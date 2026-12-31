@@ -1,5 +1,5 @@
 import { all, put, putMany, getKV, setKV, today, MASTERED } from './store.js';
-import { epd, importChessCom, importPgn, analyze, errorCards, isClear, CLEAR, positions, openingEs, es, KINDS } from './games.js';
+import { epd, importChessCom, importPgn, analyze, errorCards, isClear, CLEAR, FINE, positions, openingEs, es, KINDS } from './games.js';
 import { LINES, byId, compare, recommend, BOOK_ID } from './repertoire.js';
 import { session, practice, lesson, explorer, viewer, course, planning, planCard, evidence, mixed, endings, fade, esc } from './train.js';
 import { ready, fresh, digest, rivals, findings, priorities, trend, CLASSES, MIN_GAMES, MIN_RIVALS } from './report.js';
@@ -31,9 +31,14 @@ async function load() {
   S.games = (await all('games')).sort((a, b) => b.end - a.end);
   for (const g of S.games) g.opening = openingEs(g.opening);
   S.cards = await all('cards');
-  // Los ejercicios de antes también pasan por el criterio actual. Los que no son claros se guardan, pero no se proponen
-  const unsure = S.cards.filter(c => c.type === 'error' && c.cv !== CLEAR);
-  if (unsure.length) { const by = new Map(S.games.map(g => [g.id, g])); for (const c of unsure) { c.clear = isClear(c, by.get(c.game)); c.cv = CLEAR; } await putMany('cards', unsure); }
+  // Los ejercicios de antes también pasan por el criterio actual, y se recuperan los que se descartaron
+  if (await getKV('cv', 0) !== CLEAR) {
+    const by = new Map(S.games.map(g => [g.id, g])), have = new Set(S.cards.map(c => c.id)), old = S.cards.filter(c => c.type === 'error');
+    for (const c of old) { c.clear = isClear(c, by.get(c.game)); c.cv = CLEAR; }
+    const more = [...new Map(S.games.flatMap(g => g.errors ? errorCards(g, have) : []).map(c => [c.id, c])).values()];
+    if (old.length + more.length) await putMany('cards', [...old, ...more]);
+    S.cards.push(...more); await setKV('cv', CLEAR);
+  }
   S.cfg = await getKV('cfg', { user: '', types: ['blitz', 'rapid', 'daily'] });
   S.days = await getKV('days', []);
   S.read = await getKV('read', {}); S.backup = await getKV('backup', 0);
@@ -49,6 +54,8 @@ async function load() {
   if (core.length) { await putMany('cards', core); S.cards.push(...core); }
 }
 const lineCard = l => ({ id: 'l:' + l.id, type: 'line', line: l.id, box: 0, due: 0, seen: 0 });
+// Errores propios que se proponen: los importantes y, con nivel suficiente, también las jugadas finas
+const useful = c => c.type === 'error' && (c.clear || (P.level >= FINE && c.win - c.drop < 75));
 const active = l => S.cards.find(c => c.id === 'l:' + l.id);
 const timesSeen = l => S.games.filter(g => S.cmp.get(g.id)?.reached.includes(l.id)).length;
 
@@ -57,7 +64,7 @@ const recs = () => recommend(timesSeen, l => active(l)?.box >= MASTERED);
 // Sesión: problemas al nivel actual, errores propios y alguna línea de apertura
 const DAILY = 6;
 function todayCards() {
-  const d = today(), due = S.cards.filter(c => c.due <= d && (c.type !== 'error' || c.clear));
+  const d = today(), due = S.cards.filter(c => c.due <= d && (c.type !== 'error' || useful(c)));
   const take = (type, max, maxNew, order) => {
     const rev = due.filter(c => c.type === type && c.seen).sort((a, b) => a.due - b.due).slice(0, max);
     const fresh = due.filter(c => c.type === type && !c.seen).sort(order);
@@ -70,7 +77,7 @@ function todayCards() {
     for (let i = 0; i < want; i++) S.picks.push(pickPuzzle(null, [...S.picks, ...old.map(c => c.pid)].map(x => x.id || x)));
     S.picks.sort((a, b) => a.rating - b.rating);
   }
-  const errs = take('error', 6, 4, (a, b) => (b.tclass === 'torneo') - (a.tclass === 'torneo') || b.date - a.date);
+  const errs = take('error', 6, 4, (a, b) => !!b.clear - !!a.clear || (b.tclass === 'torneo') - (a.tclass === 'torneo') || b.date - a.date);
   const lines = take('line', 2, 0, () => 0);
   if (S.newLines !== d && lines.length < 2) {
     const next = recs().map(r => active(r.l) || lineCard(r.l)).find(c => !c.seen) || due.find(c => c.type === 'line' && !c.seen);
@@ -181,7 +188,7 @@ const WORD = { win: 'Victoria', loss: 'Derrota', draw: 'Tablas', unknown: 'Sin r
 // Abre un punto del informe con sus jugadas y con lo que toca practicar
 function openFinding(f) {
   const by = new Map(S.games.map(g => [g.id, g])), list = f.ev.map(e => ({ game: by.get(e.g), i: e.i })).filter(x => x.game);
-  const ids = new Set(list.map(x => 'e:' + epd(positions(x.game)[x.i].before))), cards = S.cards.filter(c => c.type === 'error' && c.clear && ids.has(c.id)).sort((a, b) => a.due - b.due);
+  const ids = new Set(list.map(x => 'e:' + epd(positions(x.game)[x.i].before))), cards = S.cards.filter(c => useful(c) && ids.has(c.id)).sort((a, b) => a.due - b.due);
   let act = null;
   if (f.act === 'plans') act = { label: 'Practicar planes', run: A.plans };
   else if (f.act === 'endings') act = { label: 'Practicar finales', run: A.endings };
@@ -226,7 +233,7 @@ async function doAnalyze(n) {
     for (const g of list) {
       const cards = await analyzeOne(g, p => { job.p = p; paintJob(); }, () => job.stop);
       if (!cards) break;
-      job.found += cards.length; job.i++; job.p = 0; paintJob();
+      job.found += cards.filter(useful).length; job.i++; job.p = 0; paintJob();
     }
     toast(`${plural(job.i, 'partida analizada', 'partidas analizadas')}, ${plural(job.found, 'ejercicio nuevo', 'ejercicios nuevos')}`);
   } catch (e) { toast(e.message); }
@@ -361,7 +368,7 @@ function gamePart() {
 }
 // Progreso > Tu estudio: lo que se ha entrenado y la copia de seguridad
 function studyPart() {
-  const ec = S.cards.filter(c => c.type === 'error' && c.clear), todo = ec.filter(c => c.box < MASTERED).length, sp = S.read.sp, done = ENDS.filter(e => S.read['f:' + e.id] === 2).length;
+  const ec = S.cards.filter(useful), todo = ec.filter(c => c.box < MASTERED).length, sp = S.read.sp, done = ENDS.filter(e => S.read['f:' + e.id] === 2).length;
   return `${trio([[P.level, 'nivel de problemas'], [`${ec.filter(c => c.box >= MASTERED).length}<small>/${ec.length}</small>`, 'errores tuyos dominados'], [`${done}<small>/${ENDS.length}</small>`, 'finales sin fallos']])}
     ${todo ? '<p><button class="btn main big" data-a="errors">Practicar mis errores</button></p>' : ''}
     ${sp ? bars('Sin pista', [['t', 'Veo la táctica'], ['p', 'Veo el peligro'], ['n', 'No fuerzo si no hay nada']].filter(([k]) => sp[k][1]).map(([k, t]) => [t, 100 * sp[k][0] / sp[k][1], `${sp[k][0]} de ${sp[k][1]}`])) : ''}
@@ -470,7 +477,7 @@ const A = {
   puzzles: () => practice(refresh), mixed: () => mixed(refresh), endings: () => endings(refresh),
   plans: () => planning(LINES.filter(learnt).map(l => l.id), refresh, own),
   // Los que tocan primero; acertar uno antes de su día no lo adelanta
-  errors: () => session(withPrev(S.cards.filter(c => c.type === 'error' && c.clear && c.box < MASTERED).sort((a, b) => a.due - b.due).slice(0, 8)), refresh),
+  errors: () => session(withPrev(S.cards.filter(c => useful(c) && c.box < MASTERED).sort((a, b) => a.due - b.due).slice(0, 8)), refresh),
   start: startToday, import: doImport, analyze: () => doAnalyze(10), more: () => { S.more = (S.more || 40) + 40; render(); }, nofilter: () => { S.gs = S.go = ''; S.more = 0; render(); }, mmore: () => { S.mmore = (S.mmore || 30) + 30; render(); },
   async pgn() {
     const { out, bad } = importPgn($('#pgn').value, $('#pcolor').value);
@@ -517,7 +524,7 @@ document.addEventListener('change', async e => {
       const d = JSON.parse(await t.files[0].text());
       if (d.app !== 'mi-ajedrez') throw 0;
       const own = new Map(S.games.map(g => [g.id, g])), mine = new Map(S.cards.map(c => [c.id, c])); // no se pierde lo que aquí esté más avanzado
-      await putMany('games', d.games.filter(g => g.errors || !own.get(g.id)?.errors)); await putMany('cards', d.cards.filter(c => !(mine.get(c.id)?.seen > (c.seen || 0)))); await setKV('cfg', d.cfg); await setKV('days', [...new Set([...S.days, ...d.days])]); await setKV('read', { ...await getKV('read', {}), ...d.read }); if (d.puzzles && d.puzzles.n >= P.n) { await setKV('puzzles', d.puzzles); await loadPuzzles(true); }
+      await putMany('games', d.games.filter(g => g.errors || !own.get(g.id)?.errors)); await putMany('cards', d.cards.filter(c => !(mine.get(c.id)?.seen > (c.seen || 0)))); await setKV('cv', 0); await setKV('cfg', d.cfg); await setKV('days', [...new Set([...S.days, ...d.days])]); await setKV('read', { ...await getKV('read', {}), ...d.read }); if (d.puzzles && d.puzzles.n >= P.n) { await setKV('puzzles', d.puzzles); await loadPuzzles(true); }
       for (const k in statCache) delete statCache[k];
       toast('Copia cargada'); await refresh();
     } catch { t.value = ''; toast('Ese archivo no es una copia válida de la app.'); }
