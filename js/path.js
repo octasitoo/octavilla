@@ -72,7 +72,7 @@ export const STATE = { new: 'Nueva', seen: 'Vista', ok: 'De memoria', due: 'Toca
 export function stateOf(id, i, read) {
   const k = `${id}:v${i}`;
   if (STUDIES[id].vars[i].warn) return read[k] ? 'ok' : 'new'; // solo para mirar: enseña lo que no hay que jugar
-  if (!read[k + ':ok']) return read[k] || k + ':ok' in read ? 'seen' : 'new';
+  if (!read[k + ':ok']) return read[k] ? 'seen' : 'new'; // fallada en un examen sin haberla visto: sigue siendo nueva
   const n = read[k + ':n'], d = read[k + ':d'];
   return n && today() - d >= GAP[Math.min(n, GAP.length) - 1] ? 'due' : 'ok';
 }
@@ -86,7 +86,7 @@ export function repeats(read) {
   const out = [];
   for (const [id, st] of Object.entries(STUDIES)) st.vars.forEach((v, i) => {
     const k = `${id}:v${i}`, d = read[k + ':d'] || 0;
-    if (!v.warn && (stateOf(id, i, read) === 'due' || (read[k + ':ok'] === 0 && d < today()))) out.push({ id: 'v:' + k, type: 'var', line: id, i, d });
+    if (!v.warn && (stateOf(id, i, read) === 'due' || (read[k] && read[k + ':ok'] === 0 && d < today()))) out.push({ id: 'v:' + k, type: 'var', line: id, i, d });
   });
   return out.sort((a, b) => a.d - b.d);
 }

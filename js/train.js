@@ -378,7 +378,8 @@ function runError(card, t, save) {
   return new Promise(finish => {
     let failed = false, over = false, tries = 0, slip = null;
     const prev = card.prev, base = { side: card.color, can: true, last: prev && [prev.from, prev.to] };
-    const ask = card.mateIn ? `Hay mate en ${card.mateIn}` : card.kind === 'gana' ? 'Puedes ganar material' : 'Encuentra la mejor jugada';
+    const ask = card.mateIn ? `Hay mate en ${card.mateIn}` : { gana: 'Puedes ganar material', cuelga: 'Evita perder material', recibe: 'Evita el mate' }[card.kind] || 'Encuentra la mejor jugada';
+    const room = ['cuelga', 'recibe'].includes(card.kind) ? Math.min(10, card.drop / 2) : 5; // al defenderse valen todas las jugadas que evitan el problema
     const head = `<h1 class="turn">${king(card.color)}${ask}</h1><p class="soft small">Partida contra ${esc(card.vs)}, jugada ${Math.floor(card.ply / 2) + 1}.</p>${prev ? rivalLine(prev) : ''}`;
     const show = (msg = '') => {
       panel.innerHTML = head + msg + buttons([...(prev ? [['rival', 'Ver su jugada']] : []), ['hint', 'Pista'], ['sol', 'Ver solución']]);
@@ -397,7 +398,7 @@ function runError(card, t, save) {
       let good = m.lan === card.best, same = m.lan === card.played;
       if (!good && !same) {
         panel.innerHTML = head + '<p class="soft">Comprobando tu jugada…</p>';
-        try { good = card.win - (100 - winPct(await search(m.after, 300000, true))) <= 5; }
+        try { good = card.win - (100 - winPct(await search(m.after, 300000, true))) <= room; }
         catch { good = false; }
         if (t !== token) return;
       }
@@ -660,8 +661,8 @@ export async function planning(ids, close, own) {
   const rank = x => (read[x.k] ? 1 : 0) + (read[x.k.replace(/ok$/, 'j')] ? 0 : 2);
   for (;;) {
     root.querySelector('.bar').style.visibility = 'hidden'; root.querySelector('[data-n]').textContent = '';
-    newBoard(() => {}); const m = all[0].p.moves.at(-1); board.set(m.after, { side: byId[all[0].id].color });
-    panel.innerHTML = `<h1>Cómo encontrar un plan</h1><p>Un plan es una respuesta corta a «¿qué quiero conseguir en las próximas jugadas?». Hazte estas preguntas en orden y quédate con la primera que te dé algo.</p>${methodList}<p class="soft">Tienes ${all.filter(x => read[x.k]).length} de ${all.length} planes resueltos en las aperturas que te recomiendo.</p>` + buttons([['play', 'Jugar un plan'], ['own', 'De mis partidas', false, !own.n], ['go', 'Practicar', true]]);
+    newBoard(() => {}); const show = all[0] || { id: 'italiana', p: Object.values(STUDIES)[0].plans[0] }, m = show.p.moves.at(-1); board.set(m.after, { side: byId[show.id]?.color || 'w' });
+    panel.innerHTML = `<h1>Cómo encontrar un plan</h1><p>Un plan es una respuesta corta a «¿qué quiero conseguir en las próximas jugadas?». Hazte estas preguntas en orden y quédate con la primera que te dé algo.</p>${methodList}<p class="soft">${all.length ? `Tienes ${all.filter(x => read[x.k]).length} de ${all.length} planes resueltos en las aperturas que ya has aprendido.` : 'Para practicar, aprende antes la línea principal de una apertura.'}</p>` + buttons([['play', 'Jugar un plan', false, !all.length], ['own', 'De mis partidas', false, !own.n], ['go', 'Practicar', true, !all.length]]);
     root.scrollTop = 0;
     const pick = await pressed(); if (t !== token) return;
     const played = x => async () => { read[x.k.replace(/ok$/, 'j')] = 1; await setKV('read', read); };
@@ -730,6 +731,12 @@ export async function course(id, card, close, more) {
   const report = async (title, ok, text, btns = [['next', 'Continuar', true]]) => { page(`<h1 class="${ok ? 't-ok' : ''}">${title}</h1><p>${text}</p>${buttons(btns)}`); root.scrollTop = 0; return pressed(); };
   const steps_ = (n, m) => { bar.style.visibility = m > 1 ? '' : 'hidden'; if (m > 1) progress(n, m); else label.textContent = ''; };
 
+  // Antes de preguntar, enseñar. Devuelve true si no hay que seguir con la pantalla
+  const early = async (t, title) => {
+    if (card.seen || read[id + ':main']) return false;
+    rest(); page(`${head(title, 'Todavía no has aprendido la línea principal de esta apertura. Empieza por ella y esto te resultará mucho más fácil.')}${buttons([['go', 'Aprender la línea', true]])}`, 'sm');
+    await pressed(); if (t === token) go('line'); return true;
+  };
   const VIEW = {
     async hub(t) {
       const M = mastery(id, read), nx = next(id, read, card), all = steps(id, read, card);
@@ -826,6 +833,7 @@ export async function course(id, card, close, more) {
     },
 
     async keys(t) {
+      if (await early(t, 'Posiciones clave')) return;
       rest();
       page(`${head('Posiciones clave', 'Momentos decisivos de esta apertura. Busca la mejor jugada en cada uno.')}<ul class="minis">${st.keys.map((k, i) => `<li><button data-k="${i}" class="${read[`${id}:k${i}:ok`] ? 'ok' : ''}"><span class="mini" data-fen="${i}" aria-hidden="true"></span><span class="small">${read[`${id}:k${i}:ok`] ? '✓ Resuelta' : 'Pendiente'}</span></button></li>`).join('')}</ul>${buttons([['go', 'Practicar', true]])}`, 'off');
       panel.querySelectorAll('[data-fen]').forEach(e => new Board(e, () => {}).set(st.keys[e.dataset.fen].moves.at(-1).after, { side }));
@@ -845,6 +853,7 @@ export async function course(id, card, close, more) {
     },
 
     async plans(t) {
+      if (await early(t, 'Encontrar el plan')) return;
       const solved = st.plans.filter((_, i) => read[`${id}:p${i}:ok`]).length;
       rest();
       const found = i => read[`${id}:p${i}:ok`], played = i => read[`${id}:p${i}:j`];
@@ -872,13 +881,15 @@ export async function course(id, card, close, more) {
     },
 
     async exam(t) {
-      const x = read[id + ':x'] || { n: 0 }, n = Math.min(EXAMS, x.n);
+      if (await early(t, 'Examen')) return;
+      const x = read[id + ':x'] || { n: 0 }, n = Math.min(EXAMS, x.n), ready = st.vars.filter((v, i) => !v.warn && stateOf(id, i, read) !== 'new').length, need = Math.min(6, st.vars.filter(v => !v.warn).length);
       rest();
-      page(`${head('Examen', 'Seis variantes al azar, sin ayuda. Apruebas con dos fallos o menos.')}<p><b>${n} de ${EXAMS} aprobados</b></p>${segs(Array.from({ length: EXAMS }, (_, i) => i < n ? 'ok' : 'new'))}<p class="soft">${x.d === today() ? 'Hoy ya has aprobado uno. Puedes repetirlo, pero el siguiente contará otro día.' : 'Solo cuenta un aprobado al día: así compruebas que no se te olvida.'}</p>${buttons([['go', 'Empezar el examen', true]])}`, 'sm');
+      if (ready < need) { page(`${head('Examen', 'Solo pregunta variantes que ya hayas practicado.')}<p>Llevas <b>${ready} de ${need}</b> para poder empezarlo.</p>${buttons([['go', 'Practicar variantes', true]])}`, 'sm'); await pressed(); if (t === token) go('vars'); return; }
+      page(`${head('Examen', 'Seis variantes de las que ya has practicado, al azar y sin ayuda. Apruebas con dos fallos o menos.')}<p><b>${n} de ${EXAMS} aprobados</b></p>${segs(Array.from({ length: EXAMS }, (_, i) => i < n ? 'ok' : 'new'))}<p class="soft">${x.d === today() ? 'Hoy ya has aprobado uno. Puedes repetirlo, pero el siguiente contará otro día.' : 'Solo cuenta un aprobado al día: así compruebas que no se te olvida.'}</p>${buttons([['go', 'Empezar el examen', true]])}`, 'sm');
       await pressed(); if (t === token) go('examrun');
     },
     async examrun(t) {
-      const list = shuffle(st.vars.map((v, i) => i).filter(i => !st.vars[i].warn)).slice(0, 6), wrong = []; let errs = 0;
+      const list = shuffle(st.vars.map((v, i) => i).filter(i => !st.vars[i].warn && stateOf(id, i, read) !== 'new')).slice(0, 6), wrong = []; let errs = 0;
       wrap.className = 'bwrap';
       for (const [n, i] of list.entries()) {
         const v = st.vars[i]; steps_(n, list.length); root.scrollTop = 0;

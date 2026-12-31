@@ -17,12 +17,13 @@ function parse(pgn) {
   return { h, sans: hist.map(m => m.san), clocks: clocks.length === hist.length ? clocks : [] };
 }
 
-const OPEN_ES = { 'Ruy Lopez': 'Española', 'Italian Game': 'Italiana', 'Giuoco Piano': 'Italiana', 'Two Knights Defense': 'Italiana (dos caballos)', 'Scotch Game': 'Escocesa', 'Sicilian Defense': 'Siciliana', 'French Defense': 'Francesa', 'Caro Kann Defense': 'Caro-Kann', 'Scandinavian Defense': 'Escandinava', 'Petrovs Defense': 'Petrov', 'Philidor Defense': 'Philidor', 'Four Knights Game': 'Cuatro caballos', 'Three Knights Opening': 'Tres caballos', 'Vienna Game': 'Vienesa', 'Kings Gambit': 'Gambito de rey', 'Bishops Opening': 'Apertura de alfil', 'Queens Gambit': 'Gambito de dama', 'Queens Pawn Opening': 'Peón de dama', 'Kings Pawn Opening': 'Peón de rey', 'London System': 'Londres', 'English Opening': 'Inglesa', 'Pirc Defense': 'Pirc', 'Modern Defense': 'Moderna', 'Alekhines Defense': 'Alekhine', 'Reti Opening': 'Réti', 'Center Game': 'Apertura del centro', 'Ponziani Opening': 'Ponziani', 'Kings Indian Defense': 'India de rey' };
+const OPEN_ES = { 'Ruy Lopez': 'Española', 'Italian Game': 'Italiana', 'Giuoco Piano': 'Italiana', 'Two Knights Defense': 'Italiana (dos caballos)', 'Scotch Game': 'Escocesa', 'Sicilian Defense': 'Siciliana', 'French Defense': 'Francesa', 'Caro Kann Defense': 'Caro-Kann', 'Scandinavian Defense': 'Escandinava', 'Petrovs Defense': 'Petrov', 'Philidor Defense': 'Philidor', 'Four Knights Game': 'Cuatro caballos', 'Three Knights Opening': 'Tres caballos', 'Vienna Game': 'Vienesa', 'Kings Gambit': 'Gambito de rey', 'Bishops Opening': 'Apertura de alfil', 'Queens Gambit': 'Gambito de dama', 'Queens Pawn Opening': 'Peón de dama', 'Kings Pawn Opening': 'Peón de rey', 'London System': 'Londres', 'English Opening': 'Inglesa', 'Pirc Defense': 'Pirc', 'Modern Defense': 'Moderna', 'Alekhines Defense': 'Alekhine', 'Reti Opening': 'Réti', 'Center Game': 'Apertura del centro', 'Ponziani Opening': 'Ponziani', 'Kings Indian Defense': 'India de rey', 'Kings Indian Attack': 'Ataque indio de rey', 'Queens Indian Defense': 'India de dama', 'Old Indian Defense': 'India antigua', 'Nimzo Indian Defense': 'Nimzoindia', 'Bogo Indian Defense': 'Bogoindia', 'Indian Game': 'Defensas indias', 'Grunfeld Defense': 'Grünfeld', 'Dutch Defense': 'Holandesa', 'Slav Defense': 'Eslava', 'Semi Slav Defense': 'Semieslava', 'Benoni Defense': 'Benoni', 'Benko Gambit': 'Gambito Benko', 'Budapest Gambit': 'Gambito Budapest', 'Englund Gambit': 'Gambito Englund', 'Blackmar Diemer Gambit': 'Gambito Blackmar-Diemer', 'Catalan Opening': 'Catalana', 'Trompowsky Attack': 'Trompowsky', 'Danish Gambit': 'Gambito danés', 'Latvian Gambit': 'Gambito letón', 'Elephant Gambit': 'Gambito elefante', 'Hungarian Opening': 'Húngara', 'Nimzowitsch Larsen Attack': 'Larsen', 'Nimzowitsch Defense': 'Nimzowitsch', 'Owens Defense': 'Owen', 'Polish Opening': 'Polaca', 'Birds Opening': 'Bird', 'Bird Opening': 'Bird', 'Grob Opening': 'Grob', 'Van t Kruijs Opening': 'Van ’t Kruijs', 'Mieses Opening': 'Mieses', 'Van Geet Opening': 'Van Geet' };
+// Nombre en español de una apertura de chess.com; si ya lo está o no se conoce, se queda igual
+export const openingEs = s => OPEN_ES[Object.keys(OPEN_ES).find(k => s.startsWith(k))] || (/Sicilian/.test(s) ? 'Siciliana' : s);
 function openingName(url) {
   if (!url) return 'Sin clasificar';
   const s = decodeURIComponent(url.split('/openings/')[1] || '').replace(/-/g, ' ').replace(/ ?\d+\..*$/, '').trim();
-  const fam = Object.keys(OPEN_ES).find(k => s.startsWith(k));
-  if (fam) return OPEN_ES[fam];
+  const known = openingEs(s); if (known !== s) return known;
   return (s.match(/^.*?(Opening|Defense|Game|Gambit|Attack|System)/) || [s])[0] || 'Sin clasificar';
 }
 
@@ -97,6 +98,32 @@ function play(fen, ucis) {
   }
   return { fen: c.fen(), sans };
 }
+// Material que queda ganado al final de una línea que acaba con jugada propia, contando con que el rival pueda capturar la última pieza movida
+function gain(fen, sans, color) {
+  const c = new Chess(fen), now = balance(fen, color); let m = null;
+  for (const s of sans) { try { m = c.move(s); } catch { break; } }
+  if (!m) return 0;
+  if (m.san.includes('#')) return m.color === color ? 99 : -99;
+  const b = balance(c.fen(), color) - now; if (m.color !== color) return b;
+  const mine = VAL[m.promotion || m.piece];
+  return Math.min(b, ...c.moves({ verbose: true }).filter(x => x.to === m.to).map(x => {
+    const back = new Chess(x.after).moves({ verbose: true }).some(y => y.to === m.to);
+    return b - mine + (back ? VAL[x.promotion || x.piece] : 0);
+  }));
+}
+// ¿Sirve un error como ejercicio? Solo si lo que hay que ver es concreto y está cerca: un mate corto, material que se gana o material que se pierde.
+// Las mejoras de posición se quedan en el informe y en el analizador
+export const CLEAR = 1; // súbelo si cambia el criterio
+export function isClear(e, game) {
+  const near = v => typeof v === 'string' && Math.abs(parseInt(v.slice(1))) <= 3, after = e.win - e.drop;
+  if (e.mateIn) { if (e.mateIn <= 3) return true; }
+  else if (e.kind === 'recibe') { if (near(game?.ev?.[e.ply + 1]) || e.refut.some(s => s.includes('#'))) return true; }
+  if (e.kind === 'posicion') return false;
+  if (e.kind !== 'gana' && gain(e.fen, [e.playedSan, ...e.refut], game?.color || e.color) <= -2) return true;
+  if (after >= 75) return false; // sigue ganando de sobra: no es un fallo que haga falta practicar
+  const all = gain(e.fen, e.bestLine, game?.color || e.color), soon = gain(e.fen, e.bestLine.slice(0, 3), game?.color || e.color);
+  return all >= 2 && (soon >= 2 || /[x+=]/.test(e.bestLine[0])); // se gana en dos jugadas o empieza con captura, jaque o coronación
+}
 export function phase(fen, ply) {
   const n = (fen.split(' ')[0].match(/[nbrq]/gi) || []).length;
   return n <= 6 ? 'final' : ply < 20 ? 'apertura' : 'medio juego';
@@ -142,7 +169,7 @@ export async function analyze(game, onPly, stopped) {
     if (best.mate > 0) kind = 'mate';
     else if (after.mate > 0) kind = 'recibe';
     else if (balance(refut.fen, game.color) <= now - 2) kind = 'cuelga';
-    else if (balance(bestLine.fen, game.color) >= now + 2) kind = 'gana';
+    else if (gain(m.before, bestLine.sans, game.color) >= 2) kind = 'gana';
     const clock = game.clocks[i] ?? null;
     errors.push({
       ply: i, fen: m.before, played: m.lan, playedSan: m.san, best: best.pv[0], bestLine: bestLine.sans, refut: refut.sans,
@@ -177,10 +204,10 @@ export function review(game, pos, inBook) {
   return { moves, sides };
 }
 
-// Convierte los errores en tarjetas de ejercicio (sin contar los de apuro de tiempo)
+// Convierte en tarjetas de ejercicio los errores claros (sin contar los de apuro de tiempo)
 export function errorCards(game, existing) {
-  return (game.errors || []).filter(e => !e.hurry).map(e => ({
-    id: 'e:' + epd(e.fen), type: 'error', box: 0, due: 0, seen: 0, game: game.id, vs: game.color === 'w' ? game.black : game.white,
+  return (game.errors || []).filter(e => !e.hurry && isClear(e, game)).map(e => ({
+    id: 'e:' + epd(e.fen), type: 'error', clear: true, cv: CLEAR, box: 0, due: 0, seen: 0, game: game.id, vs: game.color === 'w' ? game.black : game.white,
     color: game.color, date: game.end, tclass: game.tclass, ...e,
   })).filter(c => !existing.has(c.id));
 }

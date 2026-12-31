@@ -1,5 +1,5 @@
 import { all, put, putMany, getKV, setKV, today, MASTERED } from './store.js';
-import { epd, importChessCom, importPgn, analyze, errorCards, positions, es, KINDS } from './games.js';
+import { epd, importChessCom, importPgn, analyze, errorCards, isClear, CLEAR, positions, openingEs, es, KINDS } from './games.js';
 import { LINES, byId, compare, recommend, BOOK_ID } from './repertoire.js';
 import { session, practice, lesson, explorer, viewer, course, planning, planCard, evidence, mixed, endings, fade, esc } from './train.js';
 import { ready, fresh, digest, rivals, findings, priorities, trend, CLASSES, MIN_GAMES, MIN_RIVALS } from './report.js';
@@ -19,12 +19,21 @@ const S = { tab: 'hoy', games: [], cards: [], cfg: null, days: [], cmp: new Map(
 const TC = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rápida', daily: 'Por correspondencia', torneo: 'Torneo / PGN' };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
+// Chrome avisa cuando la app se puede instalar, a veces antes de que termine de cargar
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.shown === 'hoy' && $('#train').hidden) render(); });
+addEventListener('appinstalled', () => { S.install = null; if (S.shown && $('#train').hidden) render(); });
+const guide = t => `<p><a class="guidelink" href="https://github.com/octasitoo/octavilla/blob/main/GUIA.md" target="_blank" rel="noopener">${t}</a></p>`;
+
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4500); }
 
 async function load() {
   S.games = (await all('games')).sort((a, b) => b.end - a.end);
+  for (const g of S.games) g.opening = openingEs(g.opening);
   S.cards = await all('cards');
+  // Los ejercicios de antes también pasan por el criterio actual. Los que no son claros se guardan, pero no se proponen
+  const unsure = S.cards.filter(c => c.type === 'error' && c.cv !== CLEAR);
+  if (unsure.length) { const by = new Map(S.games.map(g => [g.id, g])); for (const c of unsure) { c.clear = isClear(c, by.get(c.game)); c.cv = CLEAR; } await putMany('cards', unsure); }
   S.cfg = await getKV('cfg', { user: '', types: ['blitz', 'rapid', 'daily'] });
   S.days = await getKV('days', []);
   S.read = await getKV('read', {}); S.backup = await getKV('backup', 0);
@@ -48,7 +57,7 @@ const recs = () => recommend(timesSeen, l => active(l)?.box >= MASTERED);
 // Sesión: problemas al nivel actual, errores propios y alguna línea de apertura
 const DAILY = 6;
 function todayCards() {
-  const d = today(), due = S.cards.filter(c => c.due <= d);
+  const d = today(), due = S.cards.filter(c => c.due <= d && (c.type !== 'error' || c.clear));
   const take = (type, max, maxNew, order) => {
     const rev = due.filter(c => c.type === type && c.seen).sort((a, b) => a.due - b.due).slice(0, max);
     const fresh = due.filter(c => c.type === type && !c.seen).sort(order);
@@ -69,16 +78,17 @@ function todayCards() {
   }
   return [...S.picks.map(puzzleCard), ...old, ...errs, ...take('pos', 4, 0, () => 0), ...repeats(S.read).slice(0, 3), ...todayPlan(due), ...lines];
 }
-// Un plan al día: primero los que toca repasar y después uno nuevo, mejor de una línea que ya conoces
+// Solo se pregunta por aperturas cuya línea principal ya se ha aprendido
+const learnt = l => !!(active(l)?.seen || S.read[l.id + ':main']);
+// Un plan al día: primero los que toca repasar y después uno nuevo de una línea aprendida
 function todayPlan(due) {
   const plans = S.cards.filter(c => c.type === 'plan');
   if (plans.some(c => c.day === today())) return [];
-  const old = due.filter(c => c.type === 'plan' && c.seen && (c.own || STUDIES[c.line]?.plans[c.i])).sort((a, b) => a.due - b.due)[0];
+  const old = due.filter(c => c.type === 'plan' && c.seen && (c.own || (STUDIES[c.line]?.plans[c.i] && learnt(byId[c.line])))).sort((a, b) => a.due - b.due)[0];
   if (old) return [old];
   // Un día de tus partidas y otro de tus aperturas
   const own = plans.find(c => c.own && !c.seen); if (own && today() % 2) return [own];
-  const have = new Set(plans.map(c => c.id)), known = l => active(l)?.seen ? 0 : 1;
-  const lines = [...recs().map(r => r.l).sort((a, b) => known(a) - known(b)), ...LINES.filter(l => active(l)?.seen)];
+  const have = new Set(plans.map(c => c.id)), lines = [...new Set([...recs().map(r => r.l), ...LINES])].filter(learnt);
   const fresh = lines.flatMap(l => STUDIES[l.id].plans.map((_, i) => planCard(l.id, i))).filter(c => !have.has(c.id));
   return [fresh.find(c => !S.read[`${c.line}:p${c.i}:ok`]) || own || fresh[0]].filter(Boolean);
 }
@@ -171,7 +181,7 @@ const WORD = { win: 'Victoria', loss: 'Derrota', draw: 'Tablas', unknown: 'Sin r
 // Abre un punto del informe con sus jugadas y con lo que toca practicar
 function openFinding(f) {
   const by = new Map(S.games.map(g => [g.id, g])), list = f.ev.map(e => ({ game: by.get(e.g), i: e.i })).filter(x => x.game);
-  const ids = new Set(list.map(x => 'e:' + epd(positions(x.game)[x.i].before))), cards = S.cards.filter(c => c.type === 'error' && ids.has(c.id)).sort((a, b) => a.due - b.due);
+  const ids = new Set(list.map(x => 'e:' + epd(positions(x.game)[x.i].before))), cards = S.cards.filter(c => c.type === 'error' && c.clear && ids.has(c.id)).sort((a, b) => a.due - b.due);
   let act = null;
   if (f.act === 'plans') act = { label: 'Practicar planes', run: A.plans };
   else if (f.act === 'endings') act = { label: 'Practicar finales', run: A.endings };
@@ -254,6 +264,9 @@ const V = {
     let streak = 0; for (let k = S.days.includes(d) ? d : d - 1; S.days.includes(k); k--) streak++;
     const mins = Math.max(1, Math.round(pz * .7 + er * .8 + ps * .3 + vs.length * .7 + pl + ln.length * 2));
     let h = `<header><h1>${S.days.includes(d) ? 'Hoy ya has entrenado' : 'Entrenamiento de hoy'}</h1><p class="soft">${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}${streak ? ', ' + plural(streak, 'día seguido', 'días seguidos') : ''}</p></header>`;
+    const bring = S.games.length ? '' : `<div class="box"><p><b>Trae tus partidas</b></p><p class="soft">Importa las de los últimos tres meses de chess.com. No hace falta contraseña.</p><label class="f">Usuario de chess.com<input type="text" id="user" value="${esc(S.cfg.user)}" autocapitalize="off" autocomplete="off" spellcheck="false"></label>${S.busy ? `<p id="busy">${esc(S.busy)}</p>` : '<button class="btn" data-a="import">Importar partidas</button>'}</div>`;
+    const first = !S.days.length; // recién instalada: primero, traer las partidas
+    if (first) h += bring;
     h += c.length ? `<div class="today"><div id="peek" aria-hidden="true"></div><div>
       <ol class="plan">${pz ? `<li>${pc('wp')}<b>${plural(pz, 'problema', 'problemas')}</b><span class="soft">nivel ${P.level}</span></li>` : ''}${er ? `<li>${pc('wq')}<b>${plural(er, 'error tuyo', 'errores tuyos')}</b><span class="soft">de tus partidas</span></li>` : ''}${ps ? `<li>${pc('wb')}<b>${plural(ps, 'jugada de apertura', 'jugadas de apertura')}</b><span class="soft">que fallaste</span></li>` : ''}${vs.length ? `<li>${pc(byId[vs[0].line].color + 'b')}<b>${plural(vs.length, 'variante', 'variantes')}</b><span class="soft">para repasar</span></li>` : ''}${pl ? `<li>${pc('wr')}<b>1 plan</b><span class="soft">${plan.own ? 'de tus partidas' : 'de medio juego'}</span></li>` : ''}${ln.map(x => `<li>${pc(byId[x.line].color + 'n')}<b>${byId[x.line].name}</b><span class="soft">${x.seen ? 'repaso' : 'línea nueva'}</span></li>`).join('')}</ol>
       <button class="btn main big" data-a="start">${did ? 'Seguir' : 'Empezar'}, ${mins === 1 ? 'un minuto' : `unos ${mins} minutos`}</button></div></div>`
@@ -261,8 +274,8 @@ const V = {
     const f = lately();
     h += `<div class="weekbox"><b>Esta semana</b>${week()}</div>`;
     if (f.n) h += trio([[P.level, 'nivel de problemas'], [f.pct + ' %', `en tus últimas ${f.n}`], [S.cards.filter(x => x.box >= MASTERED).length, 'ejercicios dominados']]);
-    if (!S.games.length) h += `<div class="box"><p><b>Trae tus partidas</b></p><p class="soft">Importa las de los últimos tres meses de chess.com. No hace falta contraseña.</p><label class="f">Usuario de chess.com<input type="text" id="user" value="${esc(S.cfg.user)}" autocapitalize="off" autocomplete="off" spellcheck="false"></label>${S.busy ? `<p id="busy">${esc(S.busy)}</p>` : '<button class="btn" data-a="import">Importar partidas</button>'}</div>`;
-    else h += jobCard();
+    h += S.games.length ? jobCard() : first ? '' : bring;
+    if (first) h += guide('Cómo sacarle partido: guía de uso');
     if (S.install) h += '<div class="box"><p><b>Instala la app</b></p><p class="soft">Se abre como las demás y funciona sin conexión.</p><button class="btn" data-a="install">Instalar</button></div>';
     if (S.days.length >= 5 && d - S.backup > 21) h += `<div class="box"><p><b>Guarda una copia</b></p><p class="soft">${S.backup ? `La última es de hace ${d - S.backup} días.` : 'Todavía no has hecho ninguna.'} Tus datos solo están en este dispositivo.</p><button class="btn" data-a="export">Guardar copia</button></div>`;
     if (judged().length >= MIN_GAMES && !report()) setTimeout(digestAll);
@@ -314,7 +327,7 @@ const V = {
       ${jobCard()}
       <h2>${on ? `${found.length} de ${plural(any, 'partida', 'partidas')}` : plural(any, 'partida guardada', 'partidas guardadas')}</h2>
       ${any > 5 || on ? gameFilters(found) : ''}
-      ${list.length ? `<ul class="list">${list.map(g => `<li><button class="item" data-game="${esc(g.id)}"><span class="rz ${g.result}" title="${{ win: 'Victoria', loss: 'Derrota', draw: 'Tablas' }[g.result] || 'Sin resultado'}">${{ win: '1', loss: '0', draw: '½' }[g.result] || '–'}</span>${pc(g.color + 'k')}<span class="grow"><b>${esc(g.color === 'w' ? g.black : g.white)}</b><span class="soft small">${esc(g.opening)}, ${TC[g.tclass]}, ${new Date(g.end).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span>${ready(g) ? curve(g) : ''}${g.errors ? `<span class="tag ${g.errors.length ? 'bad' : 'ok'}">${plural(g.errors.length, 'error', 'errores')}</span>` : ''}</button></li>`).join('')}</ul>` : ''}
+      ${list.length ? `<ul class="list">${list.map(g => `<li><button class="item" data-game="${esc(g.id)}"><span class="rz ${g.result}" title="${{ win: 'Victoria', loss: 'Derrota', draw: 'Tablas' }[g.result] || 'Sin resultado'}">${{ win: '1', loss: '0', draw: '½' }[g.result] || '–'}</span>${pc(g.color + 'k')}<span class="grow lines"><b>${esc(g.color === 'w' ? g.black : g.white)}</b><span class="soft small">${esc(g.opening)}</span><span class="soft small">${{ daily: 'Diaria', torneo: 'Torneo' }[g.tclass] || TC[g.tclass]}, ${new Date(g.end).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span>${g.errors ? `<span class="aside">${ready(g) ? curve(g) : ''}<span class="tag ${g.errors.length ? 'bad' : 'ok'}">${plural(g.errors.length, 'error', 'errores')}</span></span>` : ''}</button></li>`).join('')}</ul>` : ''}
       ${found.length > list.length ? '<p><button class="btn" data-a="more" style="margin-top:14px">Ver más</button></p>' : ''}`;
   },
   progreso() {
@@ -348,12 +361,12 @@ function gamePart() {
 }
 // Progreso > Tu estudio: lo que se ha entrenado y la copia de seguridad
 function studyPart() {
-  const ec = S.cards.filter(c => c.type === 'error'), todo = ec.filter(c => c.box < MASTERED).length, sp = S.read.sp, done = ENDS.filter(e => S.read['f:' + e.id] === 2).length;
+  const ec = S.cards.filter(c => c.type === 'error' && c.clear), todo = ec.filter(c => c.box < MASTERED).length, sp = S.read.sp, done = ENDS.filter(e => S.read['f:' + e.id] === 2).length;
   return `${trio([[P.level, 'nivel de problemas'], [`${ec.filter(c => c.box >= MASTERED).length}<small>/${ec.length}</small>`, 'errores tuyos dominados'], [`${done}<small>/${ENDS.length}</small>`, 'finales sin fallos']])}
     ${todo ? '<p><button class="btn main big" data-a="errors">Practicar mis errores</button></p>' : ''}
     ${sp ? bars('Sin pista', [['t', 'Veo la táctica'], ['p', 'Veo el peligro'], ['n', 'No fuerzo si no hay nada']].filter(([k]) => sp[k][1]).map(([k, t]) => [t, 100 * sp[k][0] / sp[k][1], `${sp[k][0]} de ${sp[k][1]}`])) : ''}
     ${bars('Cuánto dominas cada apertura', LINES.map(l => [l.name, mastery(l.id, S.read)?.pct || 0]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, n, n + ' %']))}
-    <h2>Copia de seguridad</h2><div class="box"><p class="soft">Los datos solo están en este dispositivo. Con la copia puedes pasarlos a otro. ${S.backup ? `Última copia: ${today() - S.backup ? 'hace ' + plural(today() - S.backup, 'día', 'días') : 'hoy'}.` : 'Todavía no has hecho ninguna.'}</p><div class="row"><button class="btn" data-a="export">Guardar copia</button><button class="btn" data-a="restore">Cargar copia</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>`;
+    <h2>Copia de seguridad</h2><div class="box"><p class="soft">Los datos solo están en este dispositivo. Con la copia puedes pasarlos a otro. ${S.backup ? `Última copia: ${today() - S.backup ? 'hace ' + plural(today() - S.backup, 'día', 'días') : 'hoy'}.` : 'Todavía no has hecho ninguna.'}</p><div class="row"><button class="btn" data-a="export">Guardar copia</button><button class="btn" data-a="restore">Cargar copia</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>${guide('Guía de uso de la app')}`;
 }
 
 const sortN = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
@@ -455,9 +468,9 @@ function stats(side) {
 const A = {
   explore: async () => { await loadOpenings(); explorer('w', stats, render); },
   puzzles: () => practice(refresh), mixed: () => mixed(refresh), endings: () => endings(refresh),
-  plans: () => planning((recs().length ? recs().map(r => r.l) : LINES).map(l => l.id), refresh, own),
+  plans: () => planning(LINES.filter(learnt).map(l => l.id), refresh, own),
   // Los que tocan primero; acertar uno antes de su día no lo adelanta
-  errors: () => session(withPrev(S.cards.filter(c => c.type === 'error' && c.box < MASTERED).sort((a, b) => a.due - b.due).slice(0, 8)), refresh),
+  errors: () => session(withPrev(S.cards.filter(c => c.type === 'error' && c.clear && c.box < MASTERED).sort((a, b) => a.due - b.due).slice(0, 8)), refresh),
   start: startToday, import: doImport, analyze: () => doAnalyze(10), more: () => { S.more = (S.more || 40) + 40; render(); }, nofilter: () => { S.gs = S.go = ''; S.more = 0; render(); }, mmore: () => { S.mmore = (S.mmore || 30) + 30; render(); },
   async pgn() {
     const { out, bad } = importPgn($('#pgn').value, $('#pcolor').value);
@@ -524,6 +537,3 @@ if (navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!old) return; ready = true; apply(); });
   navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) { apply(); r.update().catch(() => {}); } })).catch(e => console.warn('Sin modo sin conexión:', e.message));
 }
-// Chrome avisa cuando la app se puede instalar
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if ($('#train').hidden && S.tab === 'hoy') render(); });
-addEventListener('appinstalled', () => { S.install = null; if ($('#train').hidden) render(); });
